@@ -7,7 +7,18 @@ type Options = { clientId?: string; clientSecret?: string; tokenUrl?: string; ga
 export function executableTitle(path: string): string {
   if (typeof path !== "string" || path.length > 4096) return "";
   const name = basename(path.replace(/\\/g, "/"));
-  return basename(name, extname(name)).replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2").replace(/[_\-.]+/g, " ").trim().slice(0, 200);
+  const ext = extname(name).toLowerCase();
+  const knownExts = [".exe", ".sh", ".appimage", ".bin", ".cmd", ".bat", ".com"];
+  let base: string;
+  if (knownExts.includes(ext)) {
+    base = basename(name, ext);
+  } else if (name.includes(".")) {
+    const parts = name.split(".");
+    base = parts[parts.length - 1];
+  } else {
+    base = name;
+  }
+  return base.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2").replace(/[_\-.]+/g, " ").trim().slice(0, 200);
 }
 export function normalizeTitle(title: string): string {
   return title.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");

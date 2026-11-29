@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { homedir, platform } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import type { ExecutableCandidate, Folder, FolderSyncResult, Game } from "../shared/rpc";
+import { scanFlatpakGames } from "./flatpak";
 
 type StoredGame = Omit<Game, "isRunning">;
 type Input = { title: string; executablePath: string; coverPath?: string | null };
@@ -14,7 +15,15 @@ function isFolder(v: unknown): v is Folder {
   return isRecord(v) && typeof v.id === "string" && typeof v.title === "string" && typeof v.directoryPath === "string" && (typeof v.coverPath === "string" || v.coverPath === null);
 }
 export async function imageData(path: string): Promise<string | null> {
-  const mime: Record<string, string> = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
+  const mime: Record<string, string> = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+  };
   const type = mime[extname(path).toLowerCase()];
   if (!type) return null;
   try { const info = await stat(path); if (!info.isFile() || info.size > 10 * 1024 * 1024) return null; return `data:${type};base64,${(await readFile(path)).toString("base64")}`; } catch { return null; }
@@ -67,8 +76,11 @@ export class Library {
   private games: StoredGame[] = [];
   private folders: Folder[] = [];
   private running = new Map<string, number>();
+  private pids = new Map<string, number>();
   private writes: Promise<void> = Promise.resolve();
   private syncs: Promise<void> = Promise.resolve();
+  private statusListeners = new Set<(event: { gameId: string; isRunning: boolean; playtimeSeconds: number; pid?: number }) => void>();
+  private playtimeListeners = new Set<(gameId: string, elapsedSeconds: number) => void>();
   constructor(private readonly storePath = defaultStorePath()) {}
   async load(): Promise<void> {
     let raw: string;
@@ -164,6 +176,31 @@ export class Library {
     }
     return { games: this.list(), folders };
   }
+  syncFlatpak(): Promise<Game[]> {
+    const result = this.syncs.then(() => this.syncFlatpakOnce());
+    this.syncs = result.then(() => {}, () => {});
+    return result;
+  }
+  private async syncFlatpakOnce(): Promise<Game[]> {
+    const candidates = await scanFlatpakGames();
+    const added: StoredGame[] = [];
+    for (const candidate of candidates) {
+      const path = resolve(candidate.executablePath);
+      if (this.games.some((game) => resolve(game.executablePath) === path)) continue;
+      const game: StoredGame = { id: crypto.randomUUID(), ...candidate, executablePath: path, playtimeSeconds: 0, lastPlayedAt: null };
+      this.games.push(game);
+      added.push(game);
+    }
+    if (added.length) {
+      try {
+        await this.save();
+      } catch (error) {
+        this.games = this.games.filter((game) => !added.includes(game));
+        throw error;
+      }
+    }
+    return this.list();
+  }
   list(): Game[] { return this.games.map((game) => this.view(game)); }
   private get(id: unknown): StoredGame {
     const game = this.games.find((item) => item.id === requiredString(id, "id"));
@@ -201,6 +238,29 @@ export class Library {
     if (!path) return null;
     return imageData(path);
   }
+  onStatusChange(listener: (event: { gameId: string; isRunning: boolean; playtimeSeconds: number; pid?: number }) => void): () => void {
+    this.statusListeners.add(listener);
+    return () => this.statusListeners.delete(listener);
+  }
+  onPlaytime(listener: (gameId: string, elapsedSeconds: number) => void): () => void {
+    this.playtimeListeners.add(listener);
+    return () => this.playtimeListeners.delete(listener);
+  }
+  private notifyStatus(gameId: string, isRunning: boolean, playtimeSeconds: number, pid?: number): void {
+    const event = { gameId, isRunning, playtimeSeconds, pid };
+    for (const listener of this.statusListeners) {
+      try { listener(event); } catch { /* ignore error in listener */ }
+    }
+  }
+  getRunningStatus(id: string): { isRunning: boolean; pid?: number; playtimeSeconds: number } {
+    const game = this.get(id);
+    const view = this.view(game);
+    return {
+      isRunning: view.isRunning,
+      pid: this.pids.get(id),
+      playtimeSeconds: view.playtimeSeconds,
+    };
+  }
   async launch(id: string): Promise<Game> {
     const game = this.get(id);
     if (this.running.has(id)) throw new Error("Game is already running");
@@ -211,14 +271,26 @@ export class Library {
     let child: ReturnType<typeof Bun.spawn>;
     try {
       const windows = await windowsExecutable(game.executablePath);
+      const isFlatpak = game.executablePath.includes("/flatpak/") || game.executablePath.includes("flatpak-wrappers");
       const command = windows && platform() !== "win32" ? ["wine", game.executablePath] : [game.executablePath];
-      child = Bun.spawn(command, { cwd: dirname(game.executablePath), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-    } catch (error) { this.running.delete(id); throw error; }
+      const cwd = isFlatpak ? homedir() : dirname(game.executablePath);
+      child = Bun.spawn(command, { cwd, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+      if (child.pid) {
+        this.pids.set(id, child.pid);
+      }
+    } catch (error) { this.running.delete(id); this.pids.delete(id); throw error; }
     game.lastPlayedAt = new Date(started).toISOString();
+    this.notifyStatus(id, true, game.playtimeSeconds, child.pid);
     void child.exited.then(async () => {
       this.running.delete(id);
-      game.playtimeSeconds += Math.max(0, Math.floor((Date.now() - started) / 1000));
+      this.pids.delete(id);
+      const elapsed = Math.max(0, Math.floor((Date.now() - started) / 1000));
+      game.playtimeSeconds += elapsed;
+      for (const listener of this.playtimeListeners) {
+        try { listener(id, elapsed); } catch { /* ignore error in listener */ }
+      }
       await this.save();
+      this.notifyStatus(id, false, game.playtimeSeconds);
     }).catch((error: unknown) => console.error("Could not save playtime", error));
     await this.save(); return this.view(game);
   }
@@ -270,5 +342,6 @@ export async function discoverGames(metadata: readonly Pick<Game, "title" | "exe
   const roots = platform() === "win32" ? [join(process.env.ProgramFiles || "C:\\Program Files", "Steam", "steamapps", "common"), join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Steam", "steamapps", "common"), "C:\\GOG Games"] : platform() === "darwin" ? [join(home, "Library/Application Support/Steam/steamapps/common"), "/Applications"] : [join(home, ".local/share/Steam/steamapps/common"), join(home, ".steam/steam/steamapps/common"), join(home, "Games")];
   const found = new Map<string, ExecutableCandidate>();
   for (const root of [...roots, ...folders.map((folder) => folder.directoryPath)]) { try { for (const item of await scanDirectory(root, metadata)) found.set(item.executablePath, item); } catch { /* Optional or unavailable library root. */ } }
+  try { for (const item of await scanFlatpakGames()) found.set(item.executablePath, item); } catch { /* Optional or unavailable flatpak. */ }
   return [...found.values()];
 }

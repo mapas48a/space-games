@@ -1,0 +1,51 @@
+name: Release AppImage
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  appimage:
+    name: Build and attach AppImage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Hutch
+        run: |
+          curl -fsSL https://hutch.blackboard.sh/hutch/install.sh -o /tmp/install-hutch.sh
+          sh /tmp/install-hutch.sh --no-modify-path
+          echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
+
+      - name: Instalar dependencias de compilación
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1 librsvg2-2 file
+
+      - name: Instalar dependencias del proyecto
+        run: hutch run install
+
+      - name: Compilar aplicación
+        run: hutch run build
+
+      - name: Empaquetar AppImage
+        run: |
+          set -eu
+          curl -fsSL -o appimagetool.AppImage https://github.com/AppImage/AppImageKit/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool.AppImage
+          mkdir -p AppDir/usr
+          cp -a build/stable-linux-x64/react-tailwind-vite/. AppDir/usr/
+          cp assets/icon.png AppDir/react-tailwind-vite.png
+          printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Space Games' 'Icon=react-tailwind-vite' 'Exec=launcher' 'Terminal=false' 'Categories=Game;' > AppDir/react-tailwind-vite.desktop
+          printf '%s\n' '#!/bin/sh' 'exec "$APPDIR/usr/bin/launcher" "$@"' > AppDir/AppRun
+          chmod +x AppDir/AppRun AppDir/usr/bin/launcher
+          ./appimagetool.AppImage --appimage-extract-and-run AppDir artifacts/space-games-x86_64.AppImage
+
+      - name: Adjuntar AppImage al release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*.AppImage
+          generate_release_notes: true

@@ -28,9 +28,17 @@ En Linux y macOS, los ejecutables nativos necesitan permiso de ejecución. Los a
 
 ## Metadatos opcionales
 
-La consulta de metadatos utiliza el catálogo público de Steam sin credenciales. Para priorizar IGDB, configura **ambas** variables `TWITCH_CLIENT_ID` y `TWITCH_CLIENT_SECRET` en el entorno del proceso que inicia la aplicación. Obtén tus propias credenciales de Twitch; no las incluyas en el código ni las compartas. El proceso Bun obtiene y conserva el token OAuth en memoria; no lo envía a la interfaz. Si falta cualquiera de las variables, IGDB permanece desactivado y se usa Steam.
+La consulta de metadatos utiliza los catálogos públicos de Steam y FreeToGame sin credenciales. Steam cubre también juegos de pago; FreeToGame solo incluye juegos gratuitos. Para priorizar IGDB, configura **ambas** variables `TWITCH_CLIENT_ID` y `TWITCH_CLIENT_SECRET` en el entorno del proceso que inicia la aplicación. Obtén tus propias credenciales de Twitch; no las incluyas en el código ni las compartas. El proceso Bun obtiene y conserva el token OAuth en memoria; no lo envía a la interfaz. Si falta cualquiera de las variables, IGDB permanece desactivado.
 
 La consulta envía a los proveedores el nombre del ejecutable normalizado, no su ruta. Solo acepta una coincidencia normalizada única; puede no reconocer nombres abreviados o mostrar ninguna coincidencia si hay ambigüedad. Los resultados se guardan en una caché temporal en memoria; los errores de red no se guardan. La consulta es independiente de la biblioteca local: un fallo de red no impide listar, sincronizar o iniciar juegos. Las portadas son URL HTTPS externas y su carga en la interfaz implica una conexión al proveedor de imágenes.
+
+## Perfiles y fondo
+
+Cada perfil guarda su avatar y la apariencia del hero de la biblioteca: un color predefinido, un color personalizado o una imagen local. El panel de perfiles se abre desde el hero o desde el botón del perfil en la barra lateral. Los datos se conservan en la base de datos local de perfiles.
+
+## Integración continua
+
+Todo pull request dirigido a `main` ejecuta la suite de tests y la comprobación de tipos en Alpine Linux. Al publicar un tag `v*`, el workflow de release compila la aplicación, genera `space-games-x86_64.AppImage` y lo adjunta al release de ese tag.
 
 ## Estructura
 
