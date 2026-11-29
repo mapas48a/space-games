@@ -5,6 +5,62 @@ body{margin:0;min-width:320px}
 button,input,select{font:inherit}
 button{cursor:pointer}
 button:disabled{opacity:.55;cursor:not-allowed}
-button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #fff;outline-offset:3px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:1.5px solid rgba(255,255,255,0.35);outline-offset:2px}
 dialog:modal{overscroll-behavior:contain}
 dialog::backdrop{overflow:hidden;overscroll-behavior:contain}
+.profile-hero{position:relative;isolation:isolate;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;min-height:170px;padding:24px 28px;border:1px solid #3a3a3a;border-radius:12px;background-size:cover;background-position:center;box-shadow:0 12px 32px rgb(0 0 0 / .22)}
+.profile-hero--preview{min-height:132px;padding:16px}
+.profile-hero--image{background-color:#141414;color:#fff;text-shadow:0 1px 3px rgb(0 0 0 / .85)}
+.profile-hero--color{background-color:var(--hero-color);color:#fff}
+@supports (color: contrast-color(red)){.profile-hero--color{color:contrast-color(var(--hero-color));text-shadow:none}}
+.profile-hero__identity{display:flex;align-items:center;gap:16px;min-width:0}
+.profile-hero__avatar{display:grid;place-items:center;width:64px;height:64px;flex:none;overflow:hidden;border:2px solid rgb(255 255 255 / .55);border-radius:50%;background:rgb(0 0 0 / .3)}
+.profile-hero--preview .profile-hero__avatar{width:48px;height:48px}
+.profile-hero__avatar img{width:100%;height:100%;object-fit:cover}
+.profile-hero__eyebrow{margin:0 0 2px;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.82}
+.profile-hero__name{margin:0;font-size:26px;line-height:1.2;font-weight:700}
+.profile-hero--preview .profile-hero__name{font-size:20px}
+.profile-hero__meta{margin:4px 0 0;font-size:13px;opacity:.85}
+.profile-hero__edit{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;border:1px solid rgb(255 255 255 / .45);border-radius:6px;background:rgb(0 0 0 / .35);color:#fff;font-size:13px;font-weight:600}
+.profile-hero__edit:hover{background:rgb(0 0 0 / .5)}
+.profile-panel{position:fixed;inset:0 0 0 auto;width:min(440px,100%);height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#1b1b1b;color:#f2f2f2;box-shadow:-14px 0 40px rgb(0 0 0 / .5);overflow-y:auto;overscroll-behavior:contain}
+.profile-panel::backdrop{background:rgb(0 0 0 / .65)}
+@keyframes profile-panel-in{from{transform:translateX(24px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: no-preference){.profile-panel[open]{animation:profile-panel-in .18s ease-out}}
+.profile-panel__header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px;border-bottom:1px solid #333;background:#1b1b1b}
+.profile-panel__title{display:flex;align-items:center;gap:9px;margin:0;font-size:17px;font-weight:700}
+.profile-panel__title svg{color:#a2d3ab}
+.profile-panel__close{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:6px;background:transparent;color:#aaa}
+.profile-panel__close:hover{background:#333;color:#fff}
+.profile-panel__body{display:grid;gap:20px;padding:20px}
+.profile-panel__section{display:grid;gap:12px;padding-top:18px;border-top:1px solid #333}
+.profile-panel__subtitle{margin:0;font-size:13px;font-weight:700;color:#ddd}
+.profile-panel__hint{margin:0;color:#aaa;font-size:13px}
+.profile-panel__swatches{display:flex;flex-wrap:wrap;gap:8px}
+.profile-panel__swatch{display:grid;place-items:center;width:36px;height:36px;padding:0;border:2px solid transparent;border-radius:50%;color:#fff;text-shadow:0 1px 2px rgb(0 0 0 / .8)}
+@supports (color: contrast-color(red)){.profile-panel__swatch{color:contrast-color(var(--swatch));text-shadow:none}}
+.profile-panel__swatch.is-selected{border-color:#fff;box-shadow:0 0 0 2px #1b1b1b}
+.profile-panel__custom-color{display:grid;place-items:center;width:36px;height:36px;overflow:hidden;border:1px solid #555;border-radius:50%;background:#2a2a2a;cursor:pointer}
+.profile-panel__custom-color input{width:46px;height:46px;padding:0;border:0;background:transparent;cursor:pointer}
+.profile-panel__image-row{display:flex;flex-wrap:wrap;gap:8px}
+.profile-panel__button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 12px;border:1px solid #555;border-radius:6px;background:#292929;color:#eee;font-size:13px}
+.profile-panel__button:hover{background:#383838}
+.profile-panel__button--quiet{border-color:transparent;background:transparent;color:#aaa}
+.profile-panel__save{justify-self:start;min-height:38px;padding:0 16px;border:0;border-radius:6px;background:#f2f2f2;color:#171717;font-size:13px;font-weight:700}
+.profile-panel__save:hover{background:#ccc}
+.profile-panel__list{display:grid;gap:8px;max-height:280px;overflow-y:auto}
+.profile-panel__player{display:flex;align-items:center;gap:6px;padding:6px;border:1px solid #404040;border-radius:8px;background:#252525}
+.profile-panel__player.is-active{border-color:#a2d3ab;background:rgb(61 115 72 / .2)}
+.profile-panel__player-select{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:4px;border:0;background:transparent;color:#eee;font-size:13px}
+.profile-panel__player-avatar{display:grid;place-items:center;width:34px;height:34px;flex:none;overflow:hidden;border-radius:50%;background:#333;color:#aaa}
+.profile-panel__player-avatar img{width:100%;height:100%;object-fit:cover}
+.profile-panel__badge{padding:2px 6px;border-radius:4px;background:#a2d3ab;color:#141414;font-size:10px;font-weight:700}
+.profile-panel__delete{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:6px;background:transparent;color:#888}
+.profile-panel__delete:hover{background:#333;color:#e57373}
+.profile-panel__form{gap:10px}
+.profile-panel__label{font-size:12px;color:#aaa}
+.profile-panel__input{height:38px;padding:0 10px;border:1px solid #555;border-radius:6px;background:#171717;color:#fff}
+.profile-panel__avatar-preview{width:56px;height:56px;border-radius:50%;object-fit:cover}
+.profile-panel__actions{display:flex;justify-content:flex-end;gap:8px}
+.profile-panel__error{margin:0;color:#e57373;font-size:12px}
+@media (max-width:480px){.profile-hero{padding:18px;min-height:150px}.profile-hero__edit{width:100%;justify-content:center}}

@@ -29,6 +29,9 @@ export function useLibrary() {
         const result = await rpc.request.syncFolders({});
         setSyncError(result.folders.filter(folder => folder.error).map(folder => `${folder.path}: ${folder.error}`).join("; "));
       } catch (cause) { setSyncError(message(cause)); }
+      try {
+        await rpc.request.syncFlatpak({});
+      } catch { /* Flatpak sync is non-blocking */ }
       finally { await refresh(); setSyncing(false); }
     })();
     syncTask.current = task;
@@ -40,20 +43,31 @@ export function useLibrary() {
     await sync();
   }, [sync]);
   useEffect(() => { void sync(); const timer = window.setInterval(() => void refresh(), 10000); return () => window.clearInterval(timer); }, [refresh, sync]);
+  useEffect(() => {
+    const handleGameStatus = (event: Event) => {
+      const detail = (event as CustomEvent<{ gameId: string; isRunning: boolean; playtimeSeconds: number; pid?: number }>).detail;
+      if (!detail) return;
+      setGames(items => items.map(item => item.id === detail.gameId ? { ...item, isRunning: detail.isRunning, playtimeSeconds: detail.playtimeSeconds } : item));
+    };
+    window.addEventListener("launcher:game-status", handleGameStatus);
+    return () => window.removeEventListener("launcher:game-status", handleGameStatus);
+  }, []);
   const filtered = useMemo(() => games.filter(game => game.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())), [games, query]);
   const selected = games.find(game => game.id === selectedId) ?? null;
   const add = () => window.dispatchEvent(new Event("launcher:add"));
   async function launch(game: Game) { setLaunching(true); try { const updated = await rpc.request.launchGame({ id: game.id }); setGames(items => items.map(item => item.id === updated.id ? updated : item)); setError(""); } catch (cause) { setError(message(cause)); } finally { setLaunching(false); } }
   async function remove(game: Game) {
-    if (!window.confirm(`¿Quitar ${game.title} de tu biblioteca? No se eliminan sus archivos. Si está en una carpeta guardada, volverá a importarse al sincronizar.`)) return;
+    if (!window.confirm(`¿Quitar ${game.title} de tu biblioteca? No se eliminan sus archivos. Si está en una carpeta guardada, volverá a importarse al sincronizar.`)) return false;
+    let removed = false;
     const previous = removalTask.current;
     const task = (async () => {
-      try { if (previous) await previous; if (syncTask.current) await syncTask.current; await rpc.request.removeGame({ id: game.id }); ++revision.current; setGames(items => items.filter(item => item.id !== game.id)); setSelectedId(null); }
+      try { if (previous) await previous; if (syncTask.current) await syncTask.current; await rpc.request.removeGame({ id: game.id }); ++revision.current; setGames(items => items.filter(item => item.id !== game.id)); setSelectedId(null); removed = true; }
       catch (cause) { setError(message(cause)); }
     })();
     removalTask.current = task;
     await task;
     if (removalTask.current === task) removalTask.current = null;
+    return removed;
   }
   return { games, setGames, selectedId, setSelectedId, query, setQuery, error, syncError, syncing, loading, launching, refresh, sync, syncAddedFolder, filtered, selected, add, launch, remove };
 }
