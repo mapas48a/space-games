@@ -15,14 +15,36 @@ jobs:
       image: alpine:3.21
     steps:
       - name: Instalar dependencias del sistema
-        run: apk add --no-cache bash curl tar gzip unzip git gcompat libstdc++
+        run: |
+          apk add --no-cache bash curl tar gzip unzip git gcompat build-base nodejs icu-data-full
+          cat > /tmp/glibc-shim.c <<'EOF'
+          #define _GNU_SOURCE
+          #include <unistd.h>
+          #include <stdlib.h>
+          #include <stdio.h>
+          int execveat(int dirfd, const char *pathname, char *const argv[], char *const envp[], int flags) {
+            char path[128];
+            if (pathname && pathname[0] == '/') return execve(pathname, argv, envp);
+            if (dirfd == -100) {
+              char *full = realpath(pathname, NULL);
+              if (!full) return -1;
+              int result = execve(full, argv, envp);
+              free(full);
+              return result;
+            }
+            snprintf(path, sizeof(path), "/proc/self/fd/%d/%s", dirfd, pathname ? pathname : "");
+            return execve(path, argv, envp);
+          }
+          EOF
+          gcc -shared -fPIC -o /tmp/glibc-shim.so /tmp/glibc-shim.c
+          echo "LD_PRELOAD=/tmp/glibc-shim.so" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
 
-      - name: Instalar Bun
+      - name: Instalar Bun 1.4.4
         run: |
           export BUN_INSTALL="$HOME/.bun"
-          curl -fsSL https://bun.sh/install | bash
+          curl -fsSL https://bun.sh/install | bash -s bun-v1.4.4
           echo "$BUN_INSTALL/bin" >> "$GITHUB_PATH"
 
       - name: Instalar Hutch
@@ -31,8 +53,18 @@ jobs:
           sh /tmp/install-hutch.sh --no-modify-path
           echo "$HOME/.hutch/bin" >> "$GITHUB_PATH"
 
+      - name: Preparar el toolchain de Bun para Hutch
+        run: |
+          toolchain="$HOME/.hutch/toolchains/bun/1.4.4/linux-x64"
+          mkdir -p "$toolchain"
+          cp "$HOME/.bun/bin/bun" "$toolchain/bun"
+          printf 1.4.4 > "$toolchain/.hutch-toolchain"
+
       - name: Instalar dependencias
         run: hutch run install
+
+      - name: Preparar devkit
+        run: hutch electrobun prepare
 
       - name: Comprobar tipos
         run: hutch pm exec -- tsc --noEmit
